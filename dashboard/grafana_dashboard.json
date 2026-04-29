@@ -1,0 +1,153 @@
+{
+  "__comment": "GRAFANA DASHBOARD CONFIGURATION - Import this JSON in Grafana UI",
+  "__instructions": "In Grafana: + -> Import -> Upload this JSON file",
+  "id": null,
+  "uid": "water-monitoring-v1",
+  "title": "AI Water Leakage & Consumption Monitor",
+  "description": "Real-time water monitoring dashboard - Shell Internship Project",
+  "tags": ["water", "ai", "monitoring", "leakage", "shell"],
+  "timezone": "browser",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "System Status",
+      "gridPos": {"x": 0, "y": 0, "w": 4, "h": 4},
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 0.65},
+              {"color": "red", "value": 0.85}
+            ]
+          },
+          "mappings": [
+            {"type": "range", "options": {"from": 0, "to": 0.64, "result": {"text": "NORMAL", "color": "green"}}},
+            {"type": "range", "options": {"from": 0.65, "to": 0.84, "result": {"text": "WARNING", "color": "yellow"}}},
+            {"type": "range", "options": {"from": 0.85, "to": 1, "result": {"text": "CRITICAL", "color": "red"}}}
+          ]
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"water_data\") |> range(start: -1h) |> filter(fn: (r) => r._measurement == \"anomaly_detection\") |> filter(fn: (r) => r._field == \"anomaly_score\") |> max()"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Real-Time Water Flow Rate (ft³/s)",
+      "description": "Live discharge data from USGS monitoring stations",
+      "gridPos": {"x": 0, "y": 4, "w": 16, "h": 8},
+      "fieldConfig": {
+        "defaults": {
+          "color": {"mode": "palette-classic"},
+          "custom": {"lineWidth": 2, "fillOpacity": 10},
+          "unit": "short"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"water_data\") |> range(start: v.timeRangeStart, stop: v.timeRangeStop) |> filter(fn: (r) => r._measurement == \"water_flow\") |> filter(fn: (r) => r._field == \"value\") |> filter(fn: (r) => r.parameter == \"discharge_cfs\")"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Anomaly Score Over Time",
+      "description": "AI model anomaly scores - Red > 0.85 = CRITICAL leak alert",
+      "gridPos": {"x": 0, "y": 12, "w": 16, "h": 6},
+      "fieldConfig": {
+        "defaults": {
+          "custom": {"lineWidth": 2},
+          "thresholds": {
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 0.65},
+              {"color": "red", "value": 0.85}
+            ]
+          },
+          "min": 0,
+          "max": 1
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"water_data\") |> range(start: v.timeRangeStart) |> filter(fn: (r) => r._measurement == \"anomaly_detection\") |> filter(fn: (r) => r._field == \"anomaly_score\")"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "gauge",
+      "title": "Current Leak Probability",
+      "gridPos": {"x": 16, "y": 4, "w": 8, "h": 8},
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1,
+          "unit": "percentunit",
+          "thresholds": {
+            "steps": [
+              {"color": "green", "value": null},
+              {"color": "yellow", "value": 0.65},
+              {"color": "red", "value": 0.85}
+            ]
+          }
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"water_data\") |> range(start: -5m) |> filter(fn: (r) => r._measurement == \"anomaly_detection\") |> filter(fn: (r) => r._field == \"leak_probability\") |> last()"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "Recent Anomaly Alerts",
+      "gridPos": {"x": 0, "y": 20, "w": 24, "h": 6},
+      "targets": [
+        {
+          "refId": "A",
+          "query": "from(bucket: \"water_data\") |> range(start: -24h) |> filter(fn: (r) => r._measurement == \"anomaly_detection\") |> filter(fn: (r) => r._field == \"is_anomaly\") |> filter(fn: (r) => r._value == 1) |> pivot(rowKey:[\"_time\"], columnKey: [\"_field\"], valueColumn: \"_value\")"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "site",
+        "label": "Monitoring Site",
+        "type": "query",
+        "query": "import \"influxdata/influxdb/schema\" schema.tagValues(bucket: \"water_data\", tag: \"site_code\")"
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "name": "Anomaly Events",
+        "datasource": "InfluxDB",
+        "enable": true,
+        "iconColor": "red",
+        "query": "from(bucket: \"water_data\") |> range(start: v.timeRangeStart) |> filter(fn: (r) => r._measurement == \"anomaly_detection\") |> filter(fn: (r) => r._field == \"is_anomaly\" and r._value == 1)"
+      }
+    ]
+  }
+}

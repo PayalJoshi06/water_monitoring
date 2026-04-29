@@ -1,0 +1,80 @@
+# ============================================================
+# docker-compose.yml
+# Infrastructure: InfluxDB + Grafana + MLflow
+# Run: docker-compose up -d
+# ============================================================
+
+version: '3.8'
+
+services:
+
+  # ============================
+  # InfluxDB - Time Series DB
+  # UI: http://localhost:8086
+  # ============================
+  influxdb:
+    image: influxdb:2.7
+    container_name: water_influxdb
+    ports:
+      - "8086:8086"
+    environment:
+      - DOCKER_INFLUXDB_INIT_MODE=setup
+      - DOCKER_INFLUXDB_INIT_USERNAME=admin
+      - DOCKER_INFLUXDB_INIT_PASSWORD=watermonitor123
+      - DOCKER_INFLUXDB_INIT_ORG=water_monitoring_org
+      - DOCKER_INFLUXDB_INIT_BUCKET=water_data
+      - DOCKER_INFLUXDB_INIT_ADMIN_TOKEN=water-monitor-super-secret-token
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+      - influxdb_config:/etc/influxdb2
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8086/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ============================
+  # Grafana - Dashboards
+  # UI: http://localhost:3000
+  # Login: admin / admin123
+  # ============================
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: water_grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-worldmap-panel
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./dashboard/grafana_dashboard.json:/var/lib/grafana/dashboards/water_monitor.json
+    depends_on:
+      - influxdb
+    restart: unless-stopped
+
+  # ============================
+  # MLflow - Experiment Tracking
+  # UI: http://localhost:5000
+  # ============================
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v2.9.2
+    container_name: water_mlflow
+    ports:
+      - "5000:5000"
+    command: mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri /mlruns
+    volumes:
+      - mlflow_data:/mlruns
+    restart: unless-stopped
+
+volumes:
+  influxdb_data:
+  influxdb_config:
+  grafana_data:
+  mlflow_data:
+
+networks:
+  default:
+    name: water_monitor_network
